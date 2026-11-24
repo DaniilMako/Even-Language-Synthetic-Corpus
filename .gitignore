@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.env
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+
+# Большие файлы данных и архивы
+# (Если корпус станет больше 50 МБ, используйте Git LFS, но пока просто игнорируем архивы)
+*.zip
+*.pdf
