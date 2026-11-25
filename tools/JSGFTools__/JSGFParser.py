@@ -100,7 +100,11 @@ def foundWeightedExpression(s, loc, toks):
 
     :returns: Ordered pair of the expression and its weight
     """
-    toks.weightedExpression = (toks.expr, toks.weight)
+    # PATCH (even-pipeline v0.3): removed debug line
+    #   toks.weightedExpression = (toks.expr, toks.weight)
+    # — arbitrary attribute assignment on ParseResults is not supported by
+    #   pyparsing >= 3; the line was a dead debug leftover (the function
+    #   returns the (expr, weight) pair below anyway).
     #print 'found weighted expression', toks.dump()
     expr = list(toks.expr)
     if len(expr) == 1:
