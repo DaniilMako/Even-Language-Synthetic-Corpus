@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""validate_corpus_v05.py — контроль корпуса sample_corpus_v0.5.json.
+"""validate_corpus_v05.py — контроль корпуса sample_corpus_v0.5.1.json.
 
 Проверки:
   1. Целостность: n_generated == len(sentences); каждый even-токен имеет
@@ -8,18 +8,22 @@
   3. Доля притяжательных ИГ (цель 8-12%).
   4. Падежные обстоятельства: по каждому падежу Таблицы 32 — число
      употреблений; все 13 падежей представлены.
-  5. НОВОЕ В v0.5:
+  5. v0.5:
      a. Творительный (-ч, <AdvInstr>): присутствие (>= 0.3% предложений)
-        и все 9 форм в корпусе не обязательно, но суммарно >= 300.
-     b. Мн. ч. косвенных падежей (<CaseDatPl>/<CaseLocPl>): присутствие
-        (>= 0.3% предложений), аттестованные цели пользователя:
+        и суммарно >= 300.
+     b. Мн. ч. косвенных падежей (<CaseDatPl>/<CaseLocPl>): присутствие;
         «к оленям» (орарду), «в лесах» (исагардула).
-     c. Числительные (<NumNP>): доля >= 2%, в подлежащем >= 1%; цели
-        пользователя: «два оленя» (дө̄р + оран), «три дома» (илан + дю);
-        русские подстрочники — форма счёта («два оленя», «три дома»,
-        «две сети»); глагол при числительном подлежащем — мн. ч.
-        (рус. норма).
-  6. Репрезентативные примеры на печать.
+     c. Числительные (<NumNP>): доля >= 2%, в подлежащем >= 1%; «два оленя»,
+        «три дома», «две сети»; глагол при числительном — мн. ч.
+  6. НОВОЕ В v0.5.1 (согласование подстрочника):
+     a. Полный аудит числительных: для КАЖДОЙ пары «дө̄р/илан + существи-
+        тельное» проверяется форма в подстрочнике по роду (g_ru): «две
+        шерсти»/«две сети», но «два письма»; «три» для илан.
+     b. «два шерсти» отсутствуют, «две шерсти» присутствуют.
+     c. Полный аудит глагола ПРОШ. времени 3 л. ед.: по подлежащему
+        (род/число) вычисляется ожидаемая форма (ж. р. -ла, с. р. -ло,
+        числительное подлежащее — мн. ч.) и ищется в подстрочнике.
+  7. Репрезентативные примеры на печать.
 Выход: exit 0 — корпус валиден, exit 1 — нет.
 """
 import json, sys, os, re
@@ -28,7 +32,7 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 DL = os.path.join(BASE, "..", "download")
 DICT = os.path.join(DL, "dictionary_v0.5.json")
 
-path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DL, "sample_corpus_v0.5.json")
+path = sys.argv[1] if len(sys.argv) > 1 else os.path.join(DL, "sample_corpus_v0.5.1.json")
 corpus = json.load(open(path, encoding="utf-8"))
 meta = corpus["meta"]
 sents = corpus["sentences"]
@@ -51,8 +55,8 @@ fails = []
 if meta.get("n_generated") != len(sents):
     fails.append(f"meta.n_generated={meta.get('n_generated')} != {len(sents)}")
 ids = [s["id"] for s in sents]
-if ids[:3] != ["v05-00001", "v05-00002", "v05-00003"]:
-    fails.append(f"идентификаторы v05- не последовательны: {ids[:3]}")
+if ids[:3] != ["v051-00001", "v051-00002", "v051-00003"]:
+    fails.append(f"идентификаторы v051- не последовательны: {ids[:3]}")
 gloss = {}
 NOUN_NOM_SET = set()
 RU_COUNT = {}
@@ -277,6 +281,165 @@ else:
 attested = [s for s in sents if s["tokens"][-1]["even"] == "гиркаддан"]
 if attested:
     print(f"   аттестованная форма гиркаддан «идёт»: {len(attested)} предложений")
+
+# --- 7. v0.5.1: аудит согласования подстрочника --------------------------------
+def _word_in(word, text):
+    if not word:
+        return False
+    # IGNORECASE: слово в начале предложения капитализируется («Два льда»)
+    return re.search(r"(?<![\w-])" + re.escape(word) + r"(?![\w-])",
+                     text, re.IGNORECASE) is not None
+
+# род существительных (поле g_ru) и род обладаемого в притяжательных формах
+GENDER_MAP, POSS_META = {}, {}
+for nn in lex["nouns"]:
+    GENDER_MAP[nn["even_nom"]] = nn.get("g_ru", "м")
+    for pf in (nn.get("poss_forms") or {}).values():
+        POSS_META[pf] = (nn["ru"], nn.get("g_ru", "м"))
+NUM_EXPECT = {"дө̄р": {"м": "два", "ж": "две", "с": "два"},
+              "илан": {"м": "три", "ж": "три", "с": "три"}}
+
+# формы 3 л. ед. прош. времени — из грамматики (PredTransPast3sg/PredIntransPast3sg)
+gram_candidates = [
+    os.path.join(HERE, meta.get("grammar", "even_v0.5.gram")),
+    os.path.join(HERE, "even_v0.5.gram"),
+    os.path.join(BASE, "even_v0.5.gram"),
+    os.path.join(DL, "even_v0.5.gram"),
+]
+gram_path = next((c for c in gram_candidates if os.path.isfile(c)), gram_candidates[0])
+gram_text = open(gram_path, encoding="utf-8").read()
+PAST_3SG = set()
+for rname in ("PredTransPast3sg", "PredIntransPast3sg"):
+    m = re.search(r"<" + rname + r">\s*=\s*(.*?);", gram_text, re.S)
+    if m:
+        body = m.group(1).split("//")[0]
+        PAST_3SG |= set(re.findall(r"([а-яёө̄ӈа-яё\w-]+)", re.sub(r"[()/|]", " ", body)))
+PAST_3SG -= {""}
+
+# родовые формы прош. времени (та же логика, что в generate_sample_v05.py)
+PAST_GENDER_MANUAL = {"принёс": ("принесла", "принесло")}
+def _ru_past_fem(m):
+    if m in PAST_GENDER_MANUAL: return PAST_GENDER_MANUAL[m][0]
+    if m.endswith("лся"): return m[:-2] + "ась"
+    if m.endswith("л"): return m + "а"
+    return m
+def _ru_past_neut(m):
+    if m in PAST_GENDER_MANUAL: return PAST_GENDER_MANUAL[m][1]
+    if m.endswith("лся"): return m[:-2] + "ось"
+    if m.endswith("л"): return m + "о"
+    return m
+FEM = {f: _ru_past_fem(gloss[f][0]) for f in PAST_3SG if f in gloss}
+NEUT = {f: _ru_past_neut(gloss[f][0]) for f in PAST_3SG if f in gloss}
+
+# 7a. полный аудит числительных «две/два/три» по роду (g_ru)
+bad_num, n_num_pairs = [], 0
+for s in sents:
+    toks = [t["even"] for t in s["tokens"]]
+    for i in range(len(toks) - 1):
+        if toks[i] in NUM_EXPECT and toks[i + 1] in GENDER_MAP:
+            n_num_pairs += 1
+            exp = NUM_EXPECT[toks[i]][GENDER_MAP[toks[i + 1]]]
+            if not _word_in(exp, s["ru"]):
+                bad_num.append((s["id"], s["even"], s["ru"],
+                                f"ожидалось «{exp}»"))
+if bad_num:
+    fails.append(f"числительное не согласовано с родом: {len(bad_num)} из "
+                 f"{n_num_pairs} пар (примеры: {bad_num[:3]})")
+else:
+    print(f"согласование числительных: все {n_num_pairs} пар «дө̄р/илан + "
+          f"сущ.» согласованы по роду (две/два/три)")
+
+# 7b. «две шерсти» / «два шерсти»
+n_dve_w = sum(1 for s in sents if "две шерсти" in s["ru"])
+n_dva_w = sum(1 for s in sents if "два шерсти" in s["ru"])
+if n_dva_w:
+    fails.append(f"«два шерсти» найдено {n_dva_w} раз (род инӈат не исправлен?)")
+if not n_dve_w:
+    fails.append("«две шерсти» не найдено ни разу")
+else:
+    print(f"«две шерсти»: {n_dve_w} предложений, «два шерсти»: {n_dva_w}")
+
+# 7c. полный аудит глагола прош. времени 3 л. ед. (род/число подлежащего)
+# ACC_FORMS/TRANS_FORMS — для различения омонимии «книгав» (вин. «книгу» /
+# притяж. «(моя) книга») так же, как это делает translate() генератора
+ACC_FORMS = set()
+for nn in lex["nouns"]:
+    if nn.get("even_acc"): ACC_FORMS.add(nn["even_acc"])
+    if nn.get("even_acc_pl"): ACC_FORMS.add(nn["even_acc_pl"])
+for p in lex["pronouns"]:
+    ACC_FORMS |= set(p.get("even_acc_list", []))
+TRANS_FORMS = set()
+for v in lex.get("verbs_transitive", []):
+    for dk in ("forms", "forms_past", "forms_future"):
+        TRANS_FORMS |= set((v.get(dk) or {}).keys())
+
+bad_agree = {"ж": [], "с": [], "pl": []}
+n_agree = {"ж": 0, "с": 0, "pl": 0, "м": 0}
+for s in sents:
+    toks = [t["even"] for t in s["tokens"]]
+    verb = toks[-1]
+    if verb not in PAST_3SG:
+        continue
+    g = None
+    if toks[0] in NUM_EXPECT:                      # числительная ИГ-подлежащее
+        exp = RU_3PL.get(verb)
+        if exp:
+            n_agree["pl"] += 1
+            if not _word_in(exp, s["ru"]):
+                bad_agree["pl"].append((s["id"], s["even"], s["ru"],
+                                        f"ожидалось «{exp}»"))
+        continue
+    i = 0
+    while i < len(toks) - 1:
+        t, nxt = toks[i], (toks[i + 1] if i + 1 < len(toks) - 1 else None)
+        if t in NUM_EXPECT:                        # числ. пара — пропустить
+            i += 2; continue                       # (род сущ. в паре — не род подлежащего)
+        if t in POSS_PRONS and nxt in POSS_META:
+            # та же логика, что в translate(): «ноӈан книгав ... сэврин» —
+            # «Он ставил книгу» (личное + объект), а не «Его книга ставила»
+            poss_forced = (nxt not in ACC_FORMS) or (verb not in TRANS_FORMS)
+            if poss_forced or t != "ноӈан":
+                g = POSS_META[nxt][1]; break       # притяжательная ИГ-подлежащее
+            i += 1; continue                       # личное «он» — м. р.
+        if t in ACC_FORMS:                         # вин. п. — дополнение
+            i += 1; continue
+        if t in GENDER_MAP:                        # существительное (им. п.)
+            g = GENDER_MAP[t]; break
+        if t in POSS_META and t not in ACC_FORMS:  # самостоят. притяж. форма
+            g = POSS_META[t][1]; break
+        i += 1
+    if g == "ж":
+        exp = FEM.get(verb)
+        n_agree["ж"] += 1
+        if exp and not _word_in(exp, s["ru"]):
+            bad_agree["ж"].append((s["id"], s["even"], s["ru"],
+                                   f"ожидалось «{exp}»"))
+    elif g == "с":
+        exp = NEUT.get(verb)
+        n_agree["с"] += 1
+        if exp and not _word_in(exp, s["ru"]):
+            bad_agree["с"].append((s["id"], s["even"], s["ru"],
+                                   f"ожидалось «{exp}»"))
+    else:
+        n_agree["м"] += 1          # м. р./имена/местоимения — глосса без правки
+n_bad = sum(len(v) for v in bad_agree.values())
+if n_bad:
+    fails.append(f"глагол прош. не согласован с подлежащим: {n_bad} "
+                 f"(примеры: {bad_agree['ж'][:2] + bad_agree['с'][:2] + bad_agree['pl'][:2]})")
+else:
+    print(f"согласование глагола прош.: ж. р. {n_agree['ж']} (-ла), "
+          f"с. р. {n_agree['с']} (-ло), мн. ч. {n_agree['pl']}, "
+          f"м. р. {n_agree['м']} — расхождений нет")
+
+# примеры на печать
+for s in sents:
+    if s["tokens"][-1]["even"] == "сэврин" and "ставила" in s["ru"]:
+        print(f"   напр. ж. р.: {s['even']} | {s['ru']}")
+        break
+for s in sents:
+    if s["tokens"][-1]["even"] in PAST_3SG and re.search(r"(?<![\w-])\w+ло(?![\w-])", s["ru"]):
+        print(f"   напр. с. р.: {s['even']} | {s['ru']}")
+        break
 
 # --- отчёт ---------------------------------------------------------------------
 print()

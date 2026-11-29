@@ -28,17 +28,40 @@ generate_sample_v05.py — шаг 3 пайплайна «Малоресурсн�
      (~10%), словарь дешифрованного слоя Бурыкина 2002.
   5. ДЕТЕРМИНИЗМ: JSGFTools в этом же процессе, random.seed один раз.
 
+v0.5.1 (ревизия русского подстрочника — правка трёх багов; эвенский текст,
+грамматика и состав корпуса не меняются — те же 100 000 предложений,
+seed 42, все эвенские предложения совпадают с v0.5 побитово):
+
+  1. СЛОВАРЬ: род инӈат «шерсть» исправлен с «с» на «ж» (GENDER_RU_FIX
+     в build_dictionary_v05.py; русское слово «шерсть» — ж. р.).
+     Следствие: подстрочник «две шерсти» вместо «два шерсти».
+  2. ЧИСЛИТЕЛЬНЫЕ: дө̄р согласуется с родом существительного по полю
+     g_ru словаря — теперь через ПОЛНЫЙ словарь родов NOUN_GENDER_ALL
+     (раньше род брали только у существительных с ru_count): «две сети»,
+     «две шерсти» (ж. р.), но «два письма» (с. р.), «два оленя» (м. р.).
+  3. СОГЛАСОВАНИЕ ГЛАГОЛА ПРОШ. ВРЕМЕНИ (3 л. ед.) с родом и числом
+     подлежащего: ж. р. -> «-ла» («сеть ставила»), с. р. -> «-ло»
+     («письмо ставило»); при числительной ИГ и во мн. ч. — мн. ч.
+     («два оленя ставили», «две сети принесли»). Настоящее и будущее
+     время не меняются (рус. глагол не согласуется по роду). Правила:
+     -л -> -ла/-ло; -лся -> -лась/-лось; аттестованное «принёс» —
+     принесла/принесло (супплетивная основа, ручная карта
+     PAST_GENDER_MANUAL). Роду не согласуются формы 1-2 л.
+     («я/ты ставил» — род говорящего не моделируется).
+
 ================================================================================
-README: ЛОКАЛЬНЫЙ ЗАПУСК (входит в even_pipeline_v0.5.zip)
+README: ЛОКАЛЬНЫЙ ЗАПУСК (входит в even_pipeline_v0.5.1.zip)
 ================================================================================
 1. СОСТАВ ПАПКИ:
 
-    even_v0.5.gram            грамматика v0.5 (числительные, творительный,
-                              мн. ч. косвенных падежей)
-    dictionary_v0.5.json      словарь v0.5 (numerals, case_forms_pl, ru_count)
-    generate_sample_v05.py    этот скрипт
-    validate_corpus_v05.py    контроль долей, падежей и целостности корпуса
-    count_grammar_capacity.py подсчёт ёмкости (по желанию)
+    even_v0.5.gram            грамматика v0.5 (= v0.5, не менялась)
+                              (числительные, творительный, мн. ч. косвенных)
+    dictionary_v0.5.json      словарь v0.5.1 (numerals, case_forms_pl,
+                              ru_count; v0.5.1: род инӈат = «ж»)
+    generate_sample_v05.py    этот скрипт (v0.5.1: согласование подстрочника)
+    validate_corpus_v05.py    контроль долей, падежей, согласования
+                              (v0.5.1) и целостности корпуса
+    count_grammar_capacity.py подсчёт ёмкости (v0.5.1: верный учёт весов)
     audit_burykin_2002.md     аудит Бурыкина 2002 — основа v0.4/v0.5
     JSGFTools__/              генератор предложений (с патчами v0.3/v0.4)
                               (github.com/GorbachevaTaisia/JSGFTools__, MIT)
@@ -51,10 +74,10 @@ README: ЛОКАЛЬНЫЙ ЗАПУСК (входит в even_pipeline_v0.5.zip)
 
        python3 generate_sample_v05.py --n 100000 --seed 42 --compact
 
-   Результат: sample_corpus_v0.5.json
+   Результат: sample_corpus_v0.5.1.json
    {"meta": {...}, "sentences": [{"id", "even", "ru", "tokens"}...]}.
    В meta пишутся n, seed, версии pyparsing/python, доли времён, падежей,
-   числительных, творительного и мн. ч.
+   числительных, творительного, мн. ч. и согласования прош. времени.
 
 4. ПРОВЕРКА ПЕРЕД ГЕНЕРАЦИЕЙ (без записи корпуса):
 
@@ -62,11 +85,12 @@ README: ЛОКАЛЬНЫЙ ЗАПУСК (входит в even_pipeline_v0.5.zip)
 
    Проверяет: покрытие терминалов глоссами, непересечение наст./прош./буд.,
    присутствие новых правил (instr/мн. ч./числительные), покрытие форм
-   3 л. ед. русскими мн.ч. глоссами, ёмкость грамматики.
+   3 л. ед. русскими мн.ч. глоссами, родовые формы прош. времени (v0.5.1),
+   «две» у дө̄р, ёмкость грамматики.
 
 5. КОНТРОЛЬ ГОТОВОГО КОРПУСА:
 
-       python3 validate_corpus_v05.py sample_corpus_v0.5.json
+       python3 validate_corpus_v05.py sample_corpus_v0.5.1.json
 
 6. ЕСЛИ ЧТО-ТО НЕ ТАК: «нет глоссы для формы ...» — словарь и грамматика
    разошлись по версиям (нужен dictionary_v0.5.json к even_v0.5.gram).
@@ -236,9 +260,12 @@ CASE_FORM_META = {}   # падежная форма -> (even-им.п., паде�
 NUMERALS = set()      # числительные (дө̄р, илан)
 NOUN_NOM = set()      # существительные им. п. (для пары с числительным)
 NOUN_GENDER = {}      # even_nom -> g_ru (м/ж/с) — для «два/две»
+NOUN_GENDER_ALL = {}  # v0.5.1: полный словарь родов (все существительные)
 RU_COUNT = {}         # even_nom -> русская форма счёта («оленЯ», «дома»)
 NUM_GENDER_RU = {}    # even_num -> {"м": ..., "ж": ..., "с": ...}
 RU_3PL = {}           # форма 3 л. ед. -> русская глосса мн. ч. (подстрочник)
+PAST_FEM = {}         # v0.5.1: форма прош. вр. -> ж. р. («ставила»)
+PAST_NEUT = {}        # v0.5.1: форма прош. вр. -> с. р. («ставило»)
 
 RU_POSS = {
     "мин": {"м": "мой", "ж": "моя", "с": "моё"},
@@ -267,11 +294,39 @@ RU_3PL_MANUAL = {
                             # «эмрэп»), 3 л. мн. ч. эмрэ «приходят»
 }
 
+# v0.5.1: формы прош. времени с нерегулярной русской основой — автоматическое
+# правило «-л -> -ла/-ло» к ним неприменимо (супплетивный корень):
+# принёс -> принесла/принесло (не «принёсла»/«принёсло»).
+PAST_GENDER_MANUAL = {
+    "принёс": ("принесла", "принесло"),
+}
+
+def _ru_past_fem(masc):
+    """Женский род формы прош. времени: ставил -> ставила."""
+    if masc in PAST_GENDER_MANUAL:
+        return PAST_GENDER_MANUAL[masc][0]
+    if masc.endswith("лся"):            # возвратный: смеялся -> смеялась
+        return masc[:-2] + "ась"
+    if masc.endswith("л"):              # регулярный: ставил -> ставила
+        return masc + "а"
+    return masc
+
+def _ru_past_neut(masc):
+    """Средний род формы прош. времени: ставил -> ставило."""
+    if masc in PAST_GENDER_MANUAL:
+        return PAST_GENDER_MANUAL[masc][1]
+    if masc.endswith("лся"):            # смеялся -> смеялось
+        return masc[:-2] + "ось"
+    if masc.endswith("л"):              # ставил -> ставило
+        return masc + "о"
+    return masc
+
 def load_lexicon(dict_path, rules):
     global PAST_FORMS, PRES_FORMS, FUTURE_FORMS
     lex = json.load(open(dict_path, encoding="utf-8"))["lexicon"]
     for noun in lex["nouns"]:
         GLOSSES[noun["even_nom"]] = (noun["ru"], "subj")
+        NOUN_GENDER_ALL[noun["even_nom"]] = noun.get("g_ru", "м")
         if noun.get("even_acc"):
             GLOSSES[noun["even_acc"]] = (noun.get("ru_acc", noun["ru"]), "obj")
             ACC_FORMS.add(noun["even_acc"])
@@ -299,7 +354,7 @@ def load_lexicon(dict_path, rules):
         # v0.5: русская форма счёта и род (для «два/две»)
         if noun.get("ru_count"):
             NOUN_NOM.add(noun["even_nom"])
-            NOUN_GENDER[noun["even_nom"]] = noun.get("g_ru", "м")
+            NOUN_GENDER[noun["even_nom"]] = NOUN_GENDER_ALL[noun["even_nom"]]
             RU_COUNT[noun["even_nom"]] = noun["ru_count"]
     # v0.5: числительные
     for num in lex.get("numerals", []):
@@ -360,6 +415,13 @@ def load_lexicon(dict_path, rules):
                 if len(keys) == 7:
                     RU_3PL[keys[2]] = fd[keys[6]]
     RU_3PL.update(RU_3PL_MANUAL)
+    # v0.5.1: формы прош. времени по родам (согласование с подлежащим;
+    # наст./буд. время не входит — рус. глагол не согласуется по роду)
+    for form in PAST_FORMS:
+        gl = GLOSSES.get(form)
+        if gl:
+            PAST_FEM[form] = _ru_past_fem(gl[0])
+            PAST_NEUT[form] = _ru_past_neut(gl[0])
 
 # Наречия, которые в русском подстрочнике ставятся ПЕРЕД сказуемым:
 # образа действия (хинмач), времени (v0.3) и эчин «так» (v0.4, Бурыкин).
@@ -377,8 +439,13 @@ def capitalize_and_period(sent):
     return s[0].upper() + s[1:] + "."
 
 def num_phrase_ru(num_even, noun_even):
-    """Русская ИГ с числительным: «два оленя», «две сети», «три дома»."""
-    g = NOUN_GENDER.get(noun_even, "м")
+    """Русская ИГ с числительным: «два оленя», «две сети», «три дома».
+
+    v0.5.1: род существительного берётся из ПОЛНОГО словаря родов
+    NOUN_GENDER_ALL (поле g_ru словаря, все существительные, а не только
+    с ru_count): «две шерсти» (инӈат — ж. р.), «два письма» (с. р.).
+    """
+    g = NOUN_GENDER_ALL.get(noun_even, "м")
     num_ru = NUM_GENDER_RU.get(num_even, {}).get(g, GLOSSES[num_even][0])
     return num_ru + " " + RU_COUNT[noun_even]
 
@@ -390,6 +457,10 @@ def translate(tokens):
     подлежащем глагол в подстрочнике — мн. ч. (рус. норма; эвенская форма
     остаётся ед. ч.). Падежные обстоятельства (слот adv), включая
     творительный (-ч) и мн. ч. (дат./местн.), — после сказуемого.
+    v0.5.1: род подлежащего (существительное — g_ru, притяжательная ИГ —
+    род обладаемого) согласует глагол ПРОШ. времени 3 л. ед.: ж. р. «-ла»,
+    с. р. «-ло»; числительное подлежащее и мн. ч. — глагол во мн. ч.
+    (RU_3PL). Наст./буд. время не меняются.
     """
     verb = tokens[-1]
     verb_ru = GLOSSES[verb][0]
@@ -398,6 +469,7 @@ def translate(tokens):
     toks = tokens[:-1]
     subj, obj, advs, adj = [], [], [], None
     numeral_subj = False
+    subj_gender = None  # v0.5.1: род подлежащего (ж/с; None = м. р./не моделируется)
     i = 0
     while i < len(toks):
         t = toks[i]
@@ -422,6 +494,8 @@ def translate(tokens):
             if poss_ok and (poss_forced or not personal_ok):
                 subj.append(RU_POSS[t][NOUN_POSS_META[nxt][1]])
                 subj.append(NOUN_POSS_META[nxt][0])
+                # v0.5.1: род подлежащего = род обладаемого существительного
+                subj_gender = NOUN_POSS_META[nxt][1]
                 i += 2
                 continue
             if personal_ok:
@@ -430,6 +504,7 @@ def translate(tokens):
                 continue
             subj.append(RU_POSS[t][NOUN_POSS_META[nxt][1]])
             subj.append(NOUN_POSS_META[nxt][0])
+            subj_gender = NOUN_POSS_META[nxt][1]  # v0.5.1
             i += 2
             continue
         gloss, slot = GLOSSES[t]
@@ -438,6 +513,13 @@ def translate(tokens):
             adj = ru
         elif slot == "subj" or slot == "possnoun" or slot == "posspron":
             subj.append(gloss)
+            # v0.5.1: род подлежащего — существительное (g_ru) или
+            # самостоятельная притяжательная форма (род обладаемого);
+            # имена и личные местоимения не в словаре родов -> м. р.
+            if t in NOUN_GENDER_ALL:
+                subj_gender = NOUN_GENDER_ALL[t]
+            elif t in NOUN_POSS_META:
+                subj_gender = NOUN_POSS_META[t][1]
         elif slot == "obj":
             obj.append(gloss)
         else:
@@ -449,6 +531,15 @@ def translate(tokens):
     # v0.5: при числительной ИГ-подлежащем — русский глагол во мн. ч.
     if numeral_subj:
         verb_ru = RU_3PL.get(verb, verb_ru)
+    elif verb in PAST_FORMS and person == "3sg":
+        # v0.5.1: согласование глагола ПРОШ. времени 3 л. ед. с родом
+        # подлежащего («сеть ставила», «письмо ставило»); наст./буд.
+        # время не меняются (рус. глагол не согласуется по роду);
+        # формы 1-2 л. (person != 3sg) — род говорящего не моделируется
+        if subj_gender == "ж":
+            verb_ru = PAST_FEM.get(verb, verb_ru)
+        elif subj_gender == "с":
+            verb_ru = PAST_NEUT.get(verb, verb_ru)
     pre = [g for g in advs if g in VERB_FIRST_RU]
     post = [g for g in advs if g not in VERB_FIRST_RU]
     parts = [p for p in [subj_ru, pre[0] if pre else "", verb_ru,
@@ -501,18 +592,18 @@ def generate_raw(grammar_path, tools_dir, n, seed, unique, log_every=1000):
 # ----------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser(
-        description="Генерация синтетического корпуса эвенского языка v0.5 "
+        description="Генерация синтетического корпуса эвенского языка v0.5.1 "
                     "(грамматика even_v0.5.gram + JSGFTools: числительные "
                     "дө̄р/илан, творительный падеж -ч, косвенные падежи мн. ч.; "
-                    "наследие v0.4: 13 падежей Таблицы 32, гармония гласных, "
-                    "будущее время). Для корпуса на 100000 предложений: "
+                    "согласование подстрочника: два/две по роду, глагол прош. "
+                    "времени -ла/-ло/-ли. Для корпуса на 100000 предложений: "
                     "python3 generate_sample_v05.py --n 100000 --seed 42 "
                     "--compact")
     ap.add_argument("--n", type=int, default=10000)
     ap.add_argument("--seed", type=int, default=42)
     ap.add_argument("--grammar", default=None)
     ap.add_argument("--dict", dest="dict_path", default=None)
-    ap.add_argument("--out", default="/home/z/my-project/download/sample_corpus_v0.5.json")
+    ap.add_argument("--out", default="/home/z/my-project/download/sample_corpus_v0.5.1.json")
     ap.add_argument("--tools-dir", default=None)
     ap.add_argument("--unique", action="store_true")
     ap.add_argument("--compact", action="store_true")
@@ -604,6 +695,35 @@ def main():
         print(f"Рус. глоссы мн. ч.: все {len(sg3)} форм 3 л. ед. покрыты.",
               file=sys.stderr)
 
+    # --- v0.5.1: формы прош. времени по родам + словарь родов
+    past3sg = sorted(collect_terminals(rules, "PredTransPast3sg")
+                     | collect_terminals(rules, "PredIntransPast3sg"))
+    no_fem = [f for f in past3sg if f not in PAST_FEM]
+    no_neut = [f for f in past3sg if f not in PAST_NEUT]
+    if no_fem or no_neut:
+        print(f"ОШИБКА: формы прош. без родовых вариантов: "
+              f"ж={no_fem}, с={no_neut}", file=sys.stderr)
+        sys.exit(5)
+    print(f"Родовые формы прош.: все {len(past3sg)} форм 3 л. ед. имеют "
+          f"ж. р. (-ла) и с. р. (-ло)", file=sys.stderr)
+    for f in past3sg:
+        print(f"   {f}: «{GLOSSES[f][0]}» -> ж. «{PAST_FEM[f]}», "
+              f"с. «{PAST_NEUT[f]}», мн. «{RU_3PL.get(f, '—')}»",
+              file=sys.stderr)
+    g_dist = {}
+    for g in NOUN_GENDER_ALL.values():
+        g_dist[g] = g_dist.get(g, 0) + 1
+    print(f"Словарь родов NOUN_GENDER_ALL: {len(NOUN_GENDER_ALL)} существительных "
+          f"({', '.join(f'{g}: {c}' for g, c in sorted(g_dist.items()))})",
+          file=sys.stderr)
+    dv = NUM_GENDER_RU.get("дө̄р", {})
+    if dv.get("ж") != "две":
+        print(f"ОШИБКА: дө̄р не имеет формы «две» для ж. р.: {dv}",
+              file=sys.stderr)
+        sys.exit(5)
+    print(f"Числительные: дө̄р -> два/две/два (м/ж/с), "
+          f"илан -> три", file=sys.stderr)
+
     # --- v0.4: падежные формы в грамматике
     case_stats = {}
     for name in rules:
@@ -628,7 +748,7 @@ def main():
     for i, sent in enumerate(raw, 1):
         tokens = sent.split()
         sentences.append({
-            "id": f"v05-{i:05d}",
+            "id": f"v051-{i:05d}",
             "even": capitalize_and_period(sent),
             "ru": ru_cap(translate(tokens)),
             "tokens": [{"even": t, "ru": GLOSSES[t][0], "slot": GLOSSES[t][1]}
@@ -666,6 +786,22 @@ def main():
                 if any(t["even"] in NUMERALS for t in s["tokens"]))
     n_num_subj = sum(1 for s in sentences
                      if s["tokens"][0]["even"] in NUMERALS)
+    # v0.5.1: согласование в прош. времени (жен./средн. род, мн. ч.);
+    # считаем ТОЛЬКО формы 3 л. ед. (PERSON_FORMS['3sg'] ∩ PAST_FORMS),
+    # иначе в счётчики попадают формы 3 л. мн. ч. с глоссами на «-ли»
+    import re as _re
+    def _word_in(word, text):
+        return bool(_re.search(r"(?<![\w-])" + _re.escape(word) + r"(?![\w-])",
+                               text)) if word else False
+    past_3sg_forms = PERSON_FORMS["3sg"] & PAST_FORMS
+    past_sents = [s for s in sentences
+                  if s["tokens"][-1]["even"] in past_3sg_forms]
+    n_past_fem = sum(1 for s in past_sents
+                     if _word_in(PAST_FEM.get(s["tokens"][-1]["even"], ""), s["ru"]))
+    n_past_neut = sum(1 for s in past_sents
+                      if _word_in(PAST_NEUT.get(s["tokens"][-1]["even"], ""), s["ru"]))
+    n_past_pl = sum(1 for s in past_sents
+                    if s["tokens"][0]["even"] in NUMERALS)
 
     print(f"Доля прош. времени: {n_past/len(sentences):.1%}", file=sys.stderr)
     print(f"Доля буд. времени:  {n_fut/len(sentences):.1%}", file=sys.stderr)
@@ -681,6 +817,9 @@ def main():
     print(f"ИГ с числительными: {n_num/len(sentences):.1%} "
           f"({n_num} предложений, из них в подлежащем {n_num_subj})",
           file=sys.stderr)
+    print(f"Прош. время, согласование: ж. р. {n_past_fem} «-ла», "
+          f"с. р. {n_past_neut} «-ло», мн. ч. {n_past_pl} "
+          f"(из {len(past_sents)} предложений прош. времени)", file=sys.stderr)
     CASE_RU = {"Dat": "дат.", "Dir": "напр.", "Loc": "местн.", "Prodl": "прод.",
                "DirLoc": "напр.-м.", "DirProdl": "напр.-пр.", "Abl": "отлож.",
                "Orig": "исходн.", "Com": "совместн.", "Dest": "назнач.",
@@ -697,7 +836,15 @@ def main():
 
     corpus = {"meta": {
         "language": "even (эвенский, камчатская норма письма)",
-        "version": "0.5",
+        "version": "0.5.1",
+        "revision_v051": "ревизия русского подстрочника: (1) род инӈат «с»->"
+                         "«ж» (две шерсти); (2) числительное дө̄р по роду "
+                         "существительного (две/два, полный словарь родов "
+                         "NOUN_GENDER_ALL); (3) глагол прош. времени 3 л. ед. "
+                         "согласуется с подлежащим: ж. р. -ла, с. р. -ло, "
+                         "числительная ИГ и мн. ч. - мн. ч. глагола; наст./буд. "
+                         "время без изменений; эвенский текст и seed те же, "
+                         "что в v0.5",
         "grammar": os.path.basename(gram_path),
         "dictionary": os.path.basename(dict_path),
         "generator": "JSGFTools ProbabilisticGenerator "
@@ -754,6 +901,9 @@ def main():
             "case_pl_oblique": round(n_plcase / len(sentences), 4),
             "numeral_np": round(n_num / len(sentences), 4),
             "numeral_np_subj": round(n_num_subj / len(sentences), 4),
+            "past_agree_fem": round(n_past_fem / len(sentences), 4),
+            "past_agree_neut": round(n_past_neut / len(sentences), 4),
+            "past_agree_pl": round(n_past_pl / len(sentences), 4),
             "case_token_counts": case_counts,
         },
         "postprocessing": "capitalize + точка; наречия времени и эчин в "
@@ -761,12 +911,17 @@ def main():
                           "падежные обстоятельства (включая творительный и "
                           "мн. ч.) — после",
         "translation": "машинный подстрочник по слотам, SOV->SVO; лицо/число/"
-                       "время зашиты в глоссы глагольных форм; формы прош. "
-                       "времени в мужском роде (род не моделируется); "
-                       "падежные обстоятельства («в лесу», «с оленем», "
-                       "«из дома», «ножом», «в лесах») — из case_forms/"
-                       "case_forms_pl словаря; ИГ с числительным — форма "
-                       "счёта (ru_count)",
+                       "время зашиты в глоссы глагольных форм; согласование "
+                       "v0.5.1: дө̄р -> «две» при ж. р. существительного "
+                       "(поле g_ru, словарь NOUN_GENDER_ALL); глагол прош. "
+                       "времени 3 л. ед. согласуется с подлежащим: ж. р. "
+                       "«-ла» («сеть ставила»), с. р. «-ло» («письмо "
+                       "ставило»), при числительной ИГ и во мн. ч. — мн. ч. "
+                       "(«два оленя ставили»); наст./буд. время и формы "
+                       "1-2 л. без родового согласования; падежные "
+                       "обстоятельства («в лесу», «с оленем», «из дома», "
+                       "«ножом», «в лесах») — из case_forms/case_forms_pl "
+                       "словаря; ИГ с числительным — форма счёта (ru_count)",
         "note": "Грамматически корректные, семантически свободные предложения — "
                 "по замыслу ablation-эксперимента на псевдоязыке"
     }, "sentences": sentences}
