@@ -170,7 +170,12 @@ def foundSeq(s, loc, toks):
 weight = (pp.Literal('/').suppress() + (pp.Word(ppu.nums + '.')).setResultsName('weightAmount') + pp.Literal('/').suppress()).setParseAction(foundWeight).setResultsName("weight")
 
 # PyParsing rule for a token
-token = pp.Word(ppu.alphanums+"'_-,.?@").setResultsName('token').setParseAction(foundToken)
+# PATCH (even-pipeline v0.4): добавлен U+0304 (combining macron) — знак
+# долготы в орфографии эвенского языка (Бурыкин 2002: тө̄р, нө̄чэ̄, хама̄н);
+# без него токены с долготой не собираются Word'ом и правила, их содержащие,
+# не парсятся. Символ в предыдущих грамматиках не встречался — поведение
+# прочих грамматик не меняется.
+token = pp.Word(ppu.alphanums+"'_-,.?@" + "\u0304").setParseAction(foundToken).setResultsName('token')
 
 # PyParsing rule for a nonterminal reference
 nonterminal = pp.Combine(pp.Literal('<') + pp.Word(ppu.alphanums+'$_:;,=|/\\()[]@#%!^&~') + pp.Literal('>')).setParseAction(foundNonterminal).setResultsName('NonTerminal')
